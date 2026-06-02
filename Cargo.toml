@@ -1,0 +1,18 @@
+[package]
+name = "rpc-load-balancer"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Slot-aware Solana RPC load balancer with blocking and async clients. Adapted from jito-relayer."
+repository = "https://github.com/Astralane/solana-rpc-load-balancer"
+readme = "README.md"
+
+[dependencies]
+crossbeam-channel = "0.5.15"
+tracing = "0.1.40"
+solana-client = { version = "4.1.0-beta.1", features = ["agave-unstable-api"] }
+solana-clock = "3.0.0"
+solana-commitment-config = "3.0.0"
+serde = { version = "1.0.215", features = ["derive"] }
+tokio-util = "0.7"
+url = "2.5.8"
