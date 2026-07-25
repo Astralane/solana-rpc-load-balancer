@@ -16,7 +16,7 @@
 pub mod nonblocking;
 
 use {
-    crossbeam_channel::{Receiver, RecvTimeoutError, Sender},
+    crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TrySendError},
     serde::{Deserialize, Serialize},
     solana_client::{pubsub_client::PubsubClient, rpc_client::RpcClient},
     solana_clock::Slot,
@@ -127,6 +127,9 @@ where
             Builder::new()
                 .name(format!("load_balancer_subscription_thread-{ws_url_no_token}"))
                 .spawn(move || {
+                    // keep subscribing after the receiver goes away: slots still feed rpc_client()
+                    let mut forward_slots = true;
+
                     while !should_stop() {
                         info!("running slot_subscribe() with url: {websocket_url}");
                         let mut last_slot_update = Instant::now();
@@ -142,10 +145,16 @@ where
 
                                             let old_slot =
                                                 highest_slot.fetch_max(slot.slot, Ordering::Relaxed);
-                                            if slot.slot > old_slot {
-                                                if let Err(e) = slot_sender.send(slot.slot) {
-                                                    error!("error sending slot: {e}");
-                                                    break;
+                                            if slot.slot > old_slot && forward_slots {
+                                                match slot_sender.try_send(slot.slot) {
+                                                    Ok(()) => {}
+                                                    Err(TrySendError::Full(slot)) => {
+                                                        warn!("slot queue full, dropping slot: {slot}");
+                                                    }
+                                                    Err(TrySendError::Disconnected(_)) => {
+                                                        warn!("slot receiver dropped, no longer forwarding slots. url: {ws_url_no_token}");
+                                                        forward_slots = false;
+                                                    }
                                                 }
                                             }
                                         }
